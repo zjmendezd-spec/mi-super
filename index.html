@@ -1294,20 +1294,22 @@ renderList();
 var FIREBASE_CONFIG={apiKey:"AIzaSyBuldWhtTyv1kdfRkEdcPzg5UAyOtkcQNU",authDomain:"mi-super-janelle.firebaseapp.com",projectId:"mi-super-janelle",storageBucket:"mi-super-janelle.firebasestorage.app",messagingSenderId:"497391816239",appId:"1:497391816239:web:31934cba82f363d8d1c0da"};
 window.miSuperCloud=(function(){
   var cfg=FIREBASE_CONFIG,ready=false,user=null,db=null,docRef=null,unsub=null;
-  var lastRev=0,saveTimer=null,applying=false,linked=false,pendingRemote=null,focusGuard=false;
+  var lastRev=0,saveTimer=null,applying=false,linked=false,pendingRemote=null,focusGuard=false,dirty=false;
   function $(id){return document.getElementById(id);}
   function status(t){var e=$('sync-status');if(e)e.textContent=t;var c=$('cloud-status');if(c)c.textContent=t;}
   function showToast(m){if(window.toast)window.toast(m);else if(window.hgToast)window.hgToast(m);}
   function configured(){return cfg&&cfg.apiKey&&cfg.apiKey.indexOf('PEGAR')!==0&&cfg.appId&&cfg.appId.indexOf('PEGAR')!==0;}
   function localData(){try{return buildBackupData();}catch(e){return null;}}
   function localEmpty(d){if(!d)return true;return !(d.items&&d.items.length)&&!(d.trips&&d.trips.length)&&!(d.pending&&d.pending.length)&&!(d.customStores&&d.customStores.length)&&!(d.hg_months&&Object.keys(d.hg_months).length)&&!(d.hg_deudas&&d.hg_deudas.length)&&!(d.hg_prestamos&&d.hg_prestamos.length)&&!(d.hg_auto_pay&&Object.keys(d.hg_auto_pay).length);}
-  function sameData(a,b){try{return JSON.stringify(a)===JSON.stringify(b);}catch(e){return false;}}
+  function sameData(a,b){try{var x=Object.assign({},a),y=Object.assign({},b);delete x.ts;delete y.ts;return JSON.stringify(x)===JSON.stringify(y);}catch(e){return false;}}
   function friendlyErr(err){var c=(err&&err.code)||'';if(c==='permission-denied')return 'este correo no está autorizado (debe ser el de Janet o el de Dan)';if(c==='failed-precondition'||c==='not-found')return 'falta crear Firestore';if(c==='unavailable')return 'sin internet';if(c==='auth/popup-closed-by-user')return 'ventana cerrada';return (err&&err.message)||'error';}
   function showFirstRun(show){var u=$('cloud-upload'),d=$('cloud-download');if(u)u.style.display=show?'':'none';if(d)d.style.display=show?'':'none';}
   function updateButtons(){var si=$('cloud-signin'),so=$('cloud-signout');if(si)si.style.display=user?'none':'';if(so)so.style.display=user?'':'none';if(!user)showFirstRun(false);else if(!linked)showFirstRun(true);else showFirstRun(false);}
   function markLinked(){linked=true;try{localStorage.setItem('mi_super_cloud_linked_hogar','1');}catch(e){}showFirstRun(false);}
-  function applyRemote(d){
+  function applyRemote(d,force){
     if(!d||!d.data||applying)return;
+    if(!force&&d.rev&&d.rev<=lastRev)return;
+    if(!force&&dirty)return;
     var ae=document.activeElement;
     if(ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName||'')){
       pendingRemote=d;status('⬇️ Cambios nuevos · se aplican al salir del campo');
@@ -1333,15 +1335,17 @@ window.miSuperCloud=(function(){
     }
     var d=snap.data()||{};
     if(!d.data)return;
-    lastRev=Math.max(lastRev,d.rev||0);
+    if(linked&&d.rev&&d.rev<=lastRev)return;
     var local=localData();
-    if(sameData(d.data,local))return;
+    if(sameData(d.data,local)){lastRev=Math.max(lastRev,d.rev||0);return;}
+    if(linked&&dirty){lastRev=Math.max(lastRev,d.rev||0);return;}
+    lastRev=Math.max(lastRev,d.rev||0);
     if(!linked){
-      if(localEmpty(local)){applyRemote(d);markLinked();}
+      if(localEmpty(local)){applyRemote(d,true);markLinked();}
       else{pendingRemote=d;status('⬇️ Hay datos en la nube · elige Subir o Bajar');showFirstRun(true);}
       return;
     }
-    applyRemote(d);
+    applyRemote(d,true);
   }
   function writeNow(){
     if(!ready||!user||!docRef||applying)return;
@@ -1350,13 +1354,14 @@ window.miSuperCloud=(function(){
       if(applying)return;
       var remoteRev=0,remoteData=null;
       if(snap&&snap.exists){var rd=snap.data()||{};remoteRev=rd.rev||0;remoteData=rd.data||null;}
-      if(remoteData&&remoteRev>lastRev&&!sameData(remoteData,data)){applyRemote({rev:remoteRev,data:remoteData});showToast('⬇️ Se bajaron cambios más recientes');return;}
+      if(remoteData&&remoteRev>lastRev&&!dirty&&!sameData(remoteData,data)){applyRemote({rev:remoteRev,data:remoteData},true);showToast('⬇️ Se bajaron cambios más recientes');return;}
       var rev=Math.max(lastRev,remoteRev)+1;
-      return docRef.set({v:3,rev:rev,updatedMs:Date.now(),updatedBy:(user&&user.email)||'',updatedAt:firebase.firestore.FieldValue.serverTimestamp(),data:data}).then(function(){lastRev=rev;status('☁️ Sincronizado');});
+      return docRef.set({v:3,rev:rev,updatedMs:Date.now(),updatedBy:(user&&user.email)||'',updatedAt:firebase.firestore.FieldValue.serverTimestamp(),data:data}).then(function(){lastRev=rev;if(sameData(localData(),data)){dirty=false;status('☁️ Sincronizado');}else{queueSave();}});
     }).catch(function(err){status('⚠️ Error al guardar: '+friendlyErr(err));});
   }
   function queueSave(){
     if(!ready||!user||!docRef||applying)return;
+    dirty=true;
     status('☁️ Guardando…');
     clearTimeout(saveTimer);
     saveTimer=setTimeout(writeNow,900);
@@ -1367,14 +1372,14 @@ window.miSuperCloud=(function(){
     var data=localData();if(!data)return;
     var rev=lastRev+1;
     status('☁️ Subiendo…');
-    docRef.set({v:3,rev:rev,updatedMs:Date.now(),updatedBy:(user&&user.email)||'',updatedAt:firebase.firestore.FieldValue.serverTimestamp(),data:data}).then(function(){lastRev=rev;markLinked();status('☁️ Sincronizado');if(!silent)showToast('☁️ Subido a la nube ✓');}).catch(function(err){status('⚠️ Error al subir: '+friendlyErr(err));});
+    docRef.set({v:3,rev:rev,updatedMs:Date.now(),updatedBy:(user&&user.email)||'',updatedAt:firebase.firestore.FieldValue.serverTimestamp(),data:data}).then(function(){lastRev=rev;dirty=false;markLinked();status('☁️ Sincronizado');if(!silent)showToast('☁️ Subido a la nube ✓');}).catch(function(err){status('⚠️ Error al subir: '+friendlyErr(err));});
   }
   function downloadNow(){
     if(!user||!docRef){showToast('Primero entra con Google');return;}
     if(typeof confirm==='function'&&!confirm('Esto reemplaza los datos de ESTE aparato con los datos compartidos de la nube.\n\nSi este aparato tiene cambios que Janet no tiene, primero descarga un respaldo. ¿Continuar?'))return;
     status('☁️ Bajando…');
     docRef.get().then(function(snap){
-      if(snap&&snap.exists){var d=snap.data()||{};if(d.data){markLinked();applyRemote({rev:d.rev||0,data:d.data});}}
+      if(snap&&snap.exists){var d=snap.data()||{};if(d.data){markLinked();dirty=false;applyRemote({rev:d.rev||0,data:d.data},true);}}
       else{status('☁️ La nube está vacía');}
     }).catch(function(err){status('⚠️ Error al bajar: '+friendlyErr(err));});
   }
