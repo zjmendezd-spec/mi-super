@@ -483,7 +483,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary)}
   <div class="modal"><h3>💾 Respaldo local</h3>
     <div style="background:#EFF6FF;border:1.5px solid #BFDBFE;border-radius:10px;padding:.875rem;margin-bottom:.875rem">
       <div style="font-size:11px;font-weight:800;color:#1D4ED8;text-transform:uppercase;margin-bottom:.25rem">☁️ Sincronización Firebase</div>
-      <div id="cloud-status" style="font-size:12px;font-weight:700;color:#1E3A5F">☁️ Sin configurar</div>
+      <div id="cloud-status" style="font-size:12px;font-weight:700;color:#1E3A5F">☁️ Sin sesión · solo este aparato</div>
       <div id="cloud-email" style="font-size:11px;color:#555;margin-top:2px"></div>
       <div style="display:flex;gap:8px;margin-top:.5rem;flex-wrap:wrap">
         <button class="btn btn-primary full" id="cloud-signin" onclick="window.miSuperCloud&&window.miSuperCloud.signIn()">Entrar con Google</button>
@@ -493,7 +493,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary)}
         <button class="btn full" id="cloud-upload" style="display:none" onclick="window.miSuperCloud&&window.miSuperCloud.uploadNow()">⬆️ Subir lo de este aparato</button>
         <button class="btn full" id="cloud-download" style="display:none" onclick="window.miSuperCloud&&window.miSuperCloud.downloadNow()">⬇️ Bajar lo de la nube</button>
       </div>
-      <div style="font-size:10px;color:#555;margin-top:.5rem">Primera vez: sube desde el celular (tiene los datos más nuevos) y luego baja en la computadora. Después todo se sincroniza solo.</div>
+      <div style="font-size:10px;color:#555;margin-top:.5rem">Documento compartido de Janet y Dan: cada una entra con su propio Google (solo sus correos están autorizados). Primera vez: primero respalda cada aparato; sube desde el celular de Janet (datos más completos) y luego baja en la computadora y en el celular de Dan. Después todo se sincroniza solo.</div>
     </div>
     <div style="font-size:11px;color:var(--muted);margin-bottom:.875rem">Respaldo manual (además de la nube). Descarga un respaldo seguido para no perderlos.</div>
     <div style="background:rgba(0,201,177,.08);border:1.5px solid rgba(0,201,177,.2);border-radius:10px;padding:.875rem;margin-bottom:.875rem">
@@ -1285,8 +1285,9 @@ renderList();
 // ══ Sincronización Firebase · proyecto mi-super-janelle ══
 // La clave apiKey de abajo es un identificador público del proyecto (así
 // funciona Firebase en páginas web); lo que protege tus datos es el inicio
-// de sesión con Google + las reglas de Firestore (solo tu uid puede leer y
-// escribir el documento mi-super/{tu uid}). Nunca pegues aquí contraseñas
+// de sesión con Google + las reglas de Firestore (solo los correos de
+// Janet y Dan pueden leer y escribir el documento compartido
+// mi-super/hogar). Nunca pegues aquí contraseñas
 // ni claves de cuenta de servicio.
 // Si falta la configuración (apiKey/appId en PEGAR_AQUI), la nube queda
 // apagada y el panel sigue guardando solo en local, como antes.
@@ -1301,10 +1302,10 @@ window.miSuperCloud=(function(){
   function localData(){try{return buildBackupData();}catch(e){return null;}}
   function localEmpty(d){if(!d)return true;return !(d.items&&d.items.length)&&!(d.trips&&d.trips.length)&&!(d.pending&&d.pending.length)&&!(d.customStores&&d.customStores.length)&&!(d.hg_months&&Object.keys(d.hg_months).length)&&!(d.hg_deudas&&d.hg_deudas.length)&&!(d.hg_prestamos&&d.hg_prestamos.length)&&!(d.hg_auto_pay&&Object.keys(d.hg_auto_pay).length);}
   function sameData(a,b){try{return JSON.stringify(a)===JSON.stringify(b);}catch(e){return false;}}
-  function friendlyErr(err){var c=(err&&err.code)||'';if(c==='permission-denied')return 'sin permiso (revisa las reglas)';if(c==='failed-precondition'||c==='not-found')return 'falta crear Firestore';if(c==='unavailable')return 'sin internet';if(c==='auth/popup-closed-by-user')return 'ventana cerrada';return (err&&err.message)||'error';}
+  function friendlyErr(err){var c=(err&&err.code)||'';if(c==='permission-denied')return 'este correo no está autorizado (debe ser el de Janet o el de Dan)';if(c==='failed-precondition'||c==='not-found')return 'falta crear Firestore';if(c==='unavailable')return 'sin internet';if(c==='auth/popup-closed-by-user')return 'ventana cerrada';return (err&&err.message)||'error';}
   function showFirstRun(show){var u=$('cloud-upload'),d=$('cloud-download');if(u)u.style.display=show?'':'none';if(d)d.style.display=show?'':'none';}
   function updateButtons(){var si=$('cloud-signin'),so=$('cloud-signout');if(si)si.style.display=user?'none':'';if(so)so.style.display=user?'':'none';if(!user)showFirstRun(false);else if(!linked)showFirstRun(true);else showFirstRun(false);}
-  function markLinked(){linked=true;try{localStorage.setItem('mi_super_cloud_linked','1');}catch(e){}showFirstRun(false);}
+  function markLinked(){linked=true;try{localStorage.setItem('mi_super_cloud_linked_hogar','1');}catch(e){}showFirstRun(false);}
   function applyRemote(d){
     if(!d||!d.data||applying)return;
     var ae=document.activeElement;
@@ -1351,7 +1352,7 @@ window.miSuperCloud=(function(){
       if(snap&&snap.exists){var rd=snap.data()||{};remoteRev=rd.rev||0;remoteData=rd.data||null;}
       if(remoteData&&remoteRev>lastRev&&!sameData(remoteData,data)){applyRemote({rev:remoteRev,data:remoteData});showToast('⬇️ Se bajaron cambios más recientes');return;}
       var rev=Math.max(lastRev,remoteRev)+1;
-      return docRef.set({v:3,rev:rev,updatedMs:Date.now(),updatedAt:firebase.firestore.FieldValue.serverTimestamp(),data:data}).then(function(){lastRev=rev;status('☁️ Sincronizado');});
+      return docRef.set({v:3,rev:rev,updatedMs:Date.now(),updatedBy:(user&&user.email)||'',updatedAt:firebase.firestore.FieldValue.serverTimestamp(),data:data}).then(function(){lastRev=rev;status('☁️ Sincronizado');});
     }).catch(function(err){status('⚠️ Error al guardar: '+friendlyErr(err));});
   }
   function queueSave(){
@@ -1362,13 +1363,15 @@ window.miSuperCloud=(function(){
   }
   function uploadNow(silent){
     if(!user||!docRef){showToast('Primero entra con Google');return;}
+    if(!silent&&typeof confirm==='function'&&!confirm('Esto reemplaza los datos compartidos de la nube con los de ESTE aparato.\n\nSolo súbelo desde el aparato con los datos más completos (el celular de Janet la primera vez). ¿Continuar?'))return;
     var data=localData();if(!data)return;
     var rev=lastRev+1;
     status('☁️ Subiendo…');
-    docRef.set({v:3,rev:rev,updatedMs:Date.now(),updatedAt:firebase.firestore.FieldValue.serverTimestamp(),data:data}).then(function(){lastRev=rev;markLinked();status('☁️ Sincronizado');if(!silent)showToast('☁️ Subido a la nube ✓');}).catch(function(err){status('⚠️ Error al subir: '+friendlyErr(err));});
+    docRef.set({v:3,rev:rev,updatedMs:Date.now(),updatedBy:(user&&user.email)||'',updatedAt:firebase.firestore.FieldValue.serverTimestamp(),data:data}).then(function(){lastRev=rev;markLinked();status('☁️ Sincronizado');if(!silent)showToast('☁️ Subido a la nube ✓');}).catch(function(err){status('⚠️ Error al subir: '+friendlyErr(err));});
   }
   function downloadNow(){
     if(!user||!docRef){showToast('Primero entra con Google');return;}
+    if(typeof confirm==='function'&&!confirm('Esto reemplaza los datos de ESTE aparato con los datos compartidos de la nube.\n\nSi este aparato tiene cambios que Janet no tiene, primero descarga un respaldo. ¿Continuar?'))return;
     status('☁️ Bajando…');
     docRef.get().then(function(snap){
       if(snap&&snap.exists){var d=snap.data()||{};if(d.data){markLinked();applyRemote({rev:d.rev||0,data:d.data});}}
@@ -1378,7 +1381,7 @@ window.miSuperCloud=(function(){
   function signIn(){
     if(!configured()){status('☁️ Falta pegar la configuración');showToast('Falta la configuración de Firebase');return;}
     if(typeof firebase==='undefined'){showToast('No se cargó Firebase (revisa internet)');return;}
-    var provider=new firebase.auth.GoogleAuthProvider();
+    var provider=new firebase.auth.GoogleAuthProvider();try{provider.setCustomParameters({prompt:'select_account'});}catch(e){}
     firebase.auth().signInWithPopup(provider).catch(function(err){
       if(err&&err.code&&(err.code.indexOf('popup')>=0||err.code==='auth/cancelled-popup-request')){try{firebase.auth().signInWithRedirect(provider);}catch(e){status('⚠️ No se pudo entrar');}}
       else{status('⚠️ No se pudo entrar: '+friendlyErr(err));}
@@ -1386,16 +1389,16 @@ window.miSuperCloud=(function(){
   }
   function signOut(){if(typeof firebase!=='undefined'){try{firebase.auth().signOut();}catch(e){}}}
   function isSignedIn(){return !!user;}
-  function showStatus(){status(user?'☁️ Sincronizado':'☁️ Sin sesión');}
+  function showStatus(){status(user?'☁️ Sincronizado':'☁️ Sin sesión · solo este aparato');}
   function onSignedIn(){
-    docRef=db.collection('mi-super').doc(user.uid);
+    docRef=db.collection('mi-super').doc('hogar');
     var em=$('cloud-email');if(em)em.textContent=user.email||'';
     updateButtons();
     status('☁️ Conectado · '+(user.email||''));
     if(unsub){unsub();unsub=null;}
     unsub=docRef.onSnapshot(function(snap){onSnapshot(snap);},function(err){status('⚠️ Error de sync: '+friendlyErr(err));});
   }
-  function onSignedOut(){user=null;docRef=null;if(unsub){unsub();unsub=null;}updateButtons();status('☁️ Sin sesión');var em=$('cloud-email');if(em)em.textContent='';}
+  function onSignedOut(){user=null;docRef=null;if(unsub){unsub();unsub=null;}updateButtons();status('☁️ Sin sesión · solo este aparato');var em=$('cloud-email');if(em)em.textContent='';}
   var SDK_URLS=['https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js','https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js','https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js'];
   var sdkTried=false;
   function loadSdk(i,done){
@@ -1409,7 +1412,7 @@ window.miSuperCloud=(function(){
     }catch(e){done(false);}
   }
   function init(){
-    try{linked=localStorage.getItem('mi_super_cloud_linked')==='1';}catch(e){linked=false;}
+    try{linked=localStorage.getItem('mi_super_cloud_linked_hogar')==='1';}catch(e){linked=false;}
     if(!configured()){status('☁️ Falta configurar Firebase');updateButtons();return;}
     if(typeof firebase==='undefined'&&!sdkTried){
       sdkTried=true;
